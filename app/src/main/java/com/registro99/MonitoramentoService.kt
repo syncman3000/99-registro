@@ -9,16 +9,13 @@ import android.widget.Toast
 class MonitoramentoService : AccessibilityService() {
 
     private var appDetectado = false
-    private var ofertaDetectada = false
+    private var ultimoTeste = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        val pacote = event.packageName?.toString()
-
-        if (pacote != "com.app99.driver") {
+        if (event.packageName?.toString() != "com.app99.driver") {
             appDetectado = false
-            ofertaDetectada = false
             return
         }
 
@@ -31,14 +28,23 @@ class MonitoramentoService : AccessibilityService() {
             ).show()
         }
 
+        val agora = System.currentTimeMillis()
+
+        if (agora - ultimoTeste < 5000) return
+
         val raiz = rootInActiveWindow ?: return
         val textos = StringBuilder()
 
         fun lerTexto(no: AccessibilityNodeInfo?) {
             if (no == null) return
 
-            textos.append(no.text ?: "").append(" ")
-            textos.append(no.contentDescription ?: "").append(" ")
+            no.text?.let {
+                if (it.isNotBlank()) textos.append(it).append(" | ")
+            }
+
+            no.contentDescription?.let {
+                if (it.isNotBlank()) textos.append(it).append(" | ")
+            }
 
             for (i in 0 until no.childCount) {
                 lerTexto(no.getChild(i))
@@ -47,26 +53,16 @@ class MonitoramentoService : AccessibilityService() {
 
         lerTexto(raiz)
 
-        val tela = textos.toString()
+        val resultado = textos.toString()
 
-        val temValor = tela.contains("R$")
-        val temKm = tela.contains("/km", ignoreCase = true)
-        val temEscolher = tela.contains("Escolher", ignoreCase = true)
-
-        val oferta = temValor && (temKm || temEscolher)
-
-        if (oferta && !ofertaDetectada) {
-            ofertaDetectada = true
+        if (resultado.isNotBlank()) {
+            ultimoTeste = agora
 
             Toast.makeText(
                 this,
-                "Tela de oferta identificada!",
+                resultado.take(350),
                 Toast.LENGTH_LONG
             ).show()
-        }
-
-        if (!oferta) {
-            ofertaDetectada = false
         }
     }
 
