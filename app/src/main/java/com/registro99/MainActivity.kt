@@ -6,11 +6,43 @@ import android.graphics.Color
 import android.view.Gravity
 import android.content.Intent
 import android.provider.Settings
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
+
+    private lateinit var status: TextView
+    private lateinit var botao: Button
+
+    private fun servicoAtivo(): Boolean {
+        val manager = getSystemService(
+            ACCESSIBILITY_SERVICE
+        ) as AccessibilityManager
+
+        return manager
+            .getEnabledAccessibilityServiceList(
+                AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+            )
+            .any {
+                it.resolveInfo.serviceInfo.packageName == packageName &&
+                it.resolveInfo.serviceInfo.name ==
+                MonitoramentoService::class.java.name
+            }
+    }
+
+    private fun atualizarStatus() {
+        if (servicoAtivo()) {
+            status.text = "Monitoramento autorizado"
+            botao.text = "MONITORAMENTO ATIVADO"
+        } else {
+            status.text = "Monitoramento ainda não iniciado"
+            botao.text = "INICIAR MONITORAMENTO"
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,20 +61,25 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
-        val status = TextView(this).apply {
-            text = "Monitoramento ainda não iniciado"
+        status = TextView(this).apply {
             textSize = 16f
             setTextColor(Color.DKGRAY)
             gravity = Gravity.CENTER
         }
 
-        val botao = Button(this).apply {
-            text = "INICIAR MONITORAMENTO"
-
+        botao = Button(this).apply {
             setOnClickListener {
-                startActivity(
-                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                )
+                if (servicoAtivo()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Monitoramento já está autorizado",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    )
+                }
             }
         }
 
@@ -51,5 +88,14 @@ class MainActivity : Activity() {
         layout.addView(botao)
 
         setContentView(layout)
+        atualizarStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (::status.isInitialized) {
+            atualizarStatus()
+        }
     }
 }
