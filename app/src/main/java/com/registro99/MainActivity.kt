@@ -1,10 +1,11 @@
-
 package com.registro99
 
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,6 +38,12 @@ class MainActivity : Activity() {
 
         val botao = Button(this).apply {
             text = "INICIAR MONITORAMENTO"
+
+            setOnClickListener {
+                startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                )
+            }
         }
 
         layout.addView(titulo)
