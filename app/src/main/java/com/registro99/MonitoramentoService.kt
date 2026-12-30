@@ -6,11 +6,11 @@ import android.widget.Toast
 
 class MonitoramentoService : AccessibilityService() {
 
-    private var 99Detectado = false
+    private var app99Detectado = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        99Detectado = false
+        app99Detectado = false
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -21,8 +21,8 @@ class MonitoramentoService : AccessibilityService() {
 
         if (pacote == "com.app99.driver") {
 
-            if (!99Detectado) {
-                99Detectado = true
+            if (!app99Detectado) {
+                app99Detectado = true
 
                 Toast.makeText(
                     this,
@@ -32,7 +32,7 @@ class MonitoramentoService : AccessibilityService() {
             }
 
         } else {
-            99Detectado = false
+            app99Detectado = false
         }
     }
 
