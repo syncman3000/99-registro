@@ -6,21 +6,36 @@ import android.widget.Toast
 
 class MonitoramentoService : AccessibilityService() {
 
+    private var 99Detectado = false
+
     override fun onServiceConnected() {
         super.onServiceConnected()
-
-        Toast.makeText(
-            this,
-            "99 Registro: monitoramento ativado",
-            Toast.LENGTH_LONG
-        ).show()
+        99Detectado = false
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Os eventos da tela serão processados aqui.
+
+        if (event == null) return
+
+        val pacote = event.packageName?.toString()
+
+        if (pacote == "com.app99.driver") {
+
+            if (!99Detectado) {
+                99Detectado = true
+
+                Toast.makeText(
+                    this,
+                    "99 Motorista detectado!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+
+        } else {
+            99Detectado = false
+        }
     }
 
     override fun onInterrupt() {
-        // Interrupção do serviço.
     }
 }
