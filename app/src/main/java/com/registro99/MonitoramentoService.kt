@@ -1,4 +1,3 @@
-
 package com.registro99
 
 import android.accessibilityservice.AccessibilityService
@@ -16,12 +15,19 @@ import java.util.Locale
 
 class MonitoramentoService : AccessibilityService() {
 
+    private val pacote99 = "com.app99.driver"
+
     private var ultimaCaptura = 0L
     private var capturaEmAndamento = false
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.packageName?.toString() != "com.app99.driver") return
+
+        val pacoteDetectado = event.packageName?.toString() ?: return
+
+        // Bloqueia qualquer aplicativo que não seja o 99 Motorista.
+        if (pacoteDetectado != pacote99) return
+
         if (Build.VERSION.SDK_INT < 30) return
 
         val agora = System.currentTimeMillis()
@@ -78,12 +84,6 @@ class MonitoramentoService : AccessibilityService() {
 
                 override fun onFailure(codigoErro: Int) {
                     capturaEmAndamento = false
-
-                    Toast.makeText(
-                        this@MonitoramentoService,
-                        "Falha na captura: $codigoErro",
-                        Toast.LENGTH_LONG
-                    ).show()
                 }
             }
         )
@@ -116,13 +116,7 @@ class MonitoramentoService : AccessibilityService() {
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
                 } ?: false
 
-                if (salvo) {
-                    Toast.makeText(
-                        this,
-                        "Print salvo em Pictures/99 Registro!",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
+                if (!salvo) {
                     contentResolver.delete(uri, null, null)
                 }
             }
