@@ -2,68 +2,76 @@
 package com.registro99
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
-import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityWindowInfo
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 
 class MonitoramentoService : AccessibilityService() {
 
+    private val handler = Handler(Looper.getMainLooper())
     private var ultimoPacote = ""
-    private var ultimaMensagem = 0L
+
+    private val verificarAplicativo = object : Runnable {
+        override fun run() {
+            try {
+                val gerenciador =
+                    getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
+
+                val agora = System.currentTimeMillis()
+                val eventos = gerenciador.queryEvents(agora - 60000, agora)
+
+                val evento = UsageEvents.Event()
+                var pacoteAtual = ""
+
+                while (eventos.hasNextEvent()) {
+                    eventos.getNextEvent(evento)
+
+                    if (evento.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                        evento.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                        pacoteAtual = evento.packageName ?: ""
+                    }
+                }
+
+                if (pacoteAtual.isNotEmpty() && pacoteAtual != ultimoPacote) {
+                    ultimoPacote = pacoteAtual
+
+                    Toast.makeText(
+                        this@MonitoramentoService,
+                        "Aplicativo em primeiro plano: $pacoteAtual",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
+            } catch (e: Exception) {
+                if (ultimoPacote != "ERRO") {
+                    ultimoPacote = "ERRO"
+                    Toast.makeText(
+                        this@MonitoramentoService,
+                        "Erro ao consultar dados de uso",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-
-        val info = serviceInfo
-        info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK
-        info.packageNames = null
-        info.notificationTimeout = 100
-        info.flags = info.flags or
-            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-
-        serviceInfo = info
-
-        Toast.makeText(
-            this,
-            "Diagnóstico iniciado",
-            Toast.LENGTH_LONG
-        ).show()
+        handler.post(verificarAplicativo)
     }
 
-    private fun pacoteDaJanelaEmFoco(): String {
-        return try {
-            val janela = windows.firstOrNull {
-                it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                it.isFocused
-            }
-
-            janela?.root?.packageName?.toString() ?: "Nenhuma janela identificada"
-        } catch (e: Exception) {
-            "Erro ao consultar janela"
-        }
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-
-        val pacoteFoco = pacoteDaJanelaEmFoco()
-        val agora = System.currentTimeMillis()
-
-        if (pacoteFoco == ultimoPacote && agora - ultimaMensagem < 3000) {
-            return
-        }
-
-        ultimoPacote = pacoteFoco
-        ultimaMensagem = agora
-
-        Toast.makeText(
-            this,
-            "Janela em foco: $pacoteFoco",
-            Toast.LENGTH_SHORT
-        ).show()
+    override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
     }
 
     override fun onInterrupt() {
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(verificarAplicativo)
+        super.onDestroy()
     }
 }
