@@ -38,6 +38,10 @@ class MonitoramentoService : AccessibilityService() {
         capturarTela()
     }
 
+private fun is99EmPrimeiroPlano(): Boolean {
+    return rootInActiveWindow?.packageName?.toString() == pacote99
+}
+    
     private fun capturarTela() {
         if (Build.VERSION.SDK_INT < 30) return
 
