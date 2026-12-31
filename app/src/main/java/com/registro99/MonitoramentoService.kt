@@ -1,3 +1,4 @@
+
 package com.registro99
 
 import android.accessibilityservice.AccessibilityService
@@ -8,66 +9,66 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.content.ContentValues
-import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class MonitoramentoService : AccessibilityService() {
 
-    private var pacoteEmPrimeiroPlano: String? = null
+    private val pacote99 = "com.app99.driver"
 
+    private var pacoteEmPrimeiroPlano: String? = null
     private var ultimaCaptura = 0L
     private var capturaEmAndamento = false
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-    if (event == null) return
+        if (event == null) return
 
-    // Atualiza qual aplicativo está em primeiro plano.
-    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-        pacoteEmPrimeiroPlano = event.packageName?.toString()
+        val pacote = event.packageName?.toString() ?: return
+
+        // Atualiza o aplicativo que está em primeiro plano.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            pacoteEmPrimeiroPlano = pacote
+        }
+
+        // Bloqueia qualquer aplicativo que não seja o 99.
+        if (pacoteEmPrimeiroPlano != pacote99) return
+        if (pacote != pacote99) return
+
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) return
+
+        if (Build.VERSION.SDK_INT < 30) return
+
+        val agora = System.currentTimeMillis()
+
+        if (capturaEmAndamento || agora - ultimaCaptura < 8000) return
+
+        ultimaCaptura = agora
+        capturarTela()
     }
 
-    // Só permite captura se o 99 estiver na tela.
-    if (pacoteEmPrimeiroPlano != pacote99) return
-
-    if (event.packageName?.toString() != pacote99) return
-
-    if (Build.VERSION.SDK_INT < 30) return
-
-    val agora = System.currentTimeMillis()
-
-    if (capturaEmAndamento || agora - ultimaCaptura < 8000) return
-
-    ultimaCaptura = agora
-    capturarTela()
-    }
-        
-
-private fun is99EmPrimeiroPlano(): Boolean {
-    return rootInActiveWindow?.packageName?.toString() == pacote99
-}
-    
     private fun capturarTela() {
-    if (Build.VERSION.SDK_INT < 30) return
+        if (Build.VERSION.SDK_INT < 30) return
+        if (pacoteEmPrimeiroPlano != pacote99) return
 
-    if (!is99EmPrimeiroPlano()) return
+        capturaEmAndamento = true
 
-    capturaEmAndamento = true
+        takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            mainExecutor,
+            object : TakeScreenshotCallback {
 
-    takeScreenshot(
-        Display.DEFAULT_DISPLAY,
-        mainExecutor,
-        object : TakeScreenshotCallback {
-
-            override fun onSuccess(resultado: ScreenshotResult) {
-                try {
-                    // Confere novamente antes de salvar.
-                    if (!is99EmPrimeiroPlano()) return
-
+                override fun onSuccess(resultado: ScreenshotResult) {
                     val buffer = resultado.hardwareBuffer
 
                     try {
+                        // Confere novamente antes de salvar.
+                        if (pacoteEmPrimeiroPlano != pacote99) return
+
                         val imagem = Bitmap.wrapHardwareBuffer(
                             buffer,
                             resultado.colorSpace
@@ -82,29 +83,34 @@ private fun is99EmPrimeiroPlano(): Boolean {
                             imagem.recycle()
 
                             if (bitmap != null) {
-                                salvarImagem(bitmap)
+                                if (pacoteEmPrimeiroPlano == pacote99) {
+                                    salvarImagem(bitmap)
+                                } else {
+                                    bitmap.recycle()
+                                }
                             }
                         }
+                    } catch (e: Exception) {
+                        android.util.Log.e(
+                            "99Registro",
+                            "Erro na captura",
+                            e
+                        )
                     } finally {
                         buffer.close()
+                        capturaEmAndamento = false
                     }
+                }
 
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        this@MonitoramentoService,
-                        "Erro na captura",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } finally {
+                override fun onFailure(codigoErro: Int) {
                     capturaEmAndamento = false
+                    android.util.Log.e(
+                        "99Registro",
+                        "Falha na captura: $codigoErro"
+                    )
                 }
             }
-
-            override fun onFailure(codigoErro: Int) {
-                capturaEmAndamento = false
-            }
-        }
-    )
+        )
     }
 
     private fun salvarImagem(bitmap: Bitmap) {
@@ -139,11 +145,11 @@ private fun is99EmPrimeiroPlano(): Boolean {
                 }
             }
         } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Erro ao salvar o print",
-                Toast.LENGTH_SHORT
-            ).show()
+            android.util.Log.e(
+                "99Registro",
+                "Erro ao salvar imagem",
+                e
+            )
         } finally {
             bitmap.recycle()
         }
