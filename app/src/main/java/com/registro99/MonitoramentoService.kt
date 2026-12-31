@@ -15,7 +15,7 @@ import java.util.Locale
 
 class MonitoramentoService : AccessibilityService() {
 
-    private val pacote99 = "com.app99.driver"
+    private var pacoteEmPrimeiroPlano: String? = null
 
     private var ultimaCaptura = 0L
     private var capturaEmAndamento = false
@@ -23,9 +23,15 @@ class MonitoramentoService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
 
-    if (event.packageName?.toString() != pacote99) return
+    // Atualiza qual aplicativo está em primeiro plano.
+    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        pacoteEmPrimeiroPlano = event.packageName?.toString()
+    }
 
-    if (!is99EmPrimeiroPlano()) return
+    // Só permite captura se o 99 estiver na tela.
+    if (pacoteEmPrimeiroPlano != pacote99) return
+
+    if (event.packageName?.toString() != pacote99) return
 
     if (Build.VERSION.SDK_INT < 30) return
 
