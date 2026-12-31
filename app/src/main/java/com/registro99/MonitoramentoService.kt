@@ -1,13 +1,16 @@
+
 package com.registro99
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 
 class MonitoramentoService : AccessibilityService() {
 
     private var ultimoPacote = ""
+    private var ultimaMensagem = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -23,23 +26,40 @@ class MonitoramentoService : AccessibilityService() {
 
         Toast.makeText(
             this,
-            "Monitoramento iniciado",
+            "Diagnóstico iniciado",
             Toast.LENGTH_LONG
         ).show()
+    }
+
+    private fun pacoteDaJanelaEmFoco(): String {
+        return try {
+            val janela = windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                it.isFocused
+            }
+
+            janela?.root?.packageName?.toString() ?: "Nenhuma janela identificada"
+        } catch (e: Exception) {
+            "Erro ao consultar janela"
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        val pacote = event.packageName?.toString() ?: return
+        val pacoteFoco = pacoteDaJanelaEmFoco()
+        val agora = System.currentTimeMillis()
 
-        if (pacote == ultimoPacote) return
+        if (pacoteFoco == ultimoPacote && agora - ultimaMensagem < 3000) {
+            return
+        }
 
-        ultimoPacote = pacote
+        ultimoPacote = pacoteFoco
+        ultimaMensagem = agora
 
         Toast.makeText(
             this,
-            "Pacote detectado: $pacote",
+            "Janela em foco: $pacoteFoco",
             Toast.LENGTH_SHORT
         ).show()
     }
