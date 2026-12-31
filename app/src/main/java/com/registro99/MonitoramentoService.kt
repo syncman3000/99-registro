@@ -3,12 +3,14 @@ package com.registro99
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.Display
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.content.ContentValues
+import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,30 +19,27 @@ class MonitoramentoService : AccessibilityService() {
 
     private val pacote99 = "com.app99.driver"
 
-    private var pacoteEmPrimeiroPlano: String? = null
     private var ultimaCaptura = 0L
     private var capturaEmAndamento = false
+
+    private fun janela99Ativa(): Boolean {
+        return try {
+            windows.any { janela ->
+                janela.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                janela.isActive &&
+                janela.root?.packageName?.toString() == pacote99
+            }
+        } catch (e: Exception) {
+            Log.e("99Registro", "Erro verificando janela ativa", e)
+            false
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        val pacote = event.packageName?.toString() ?: return
-
-        // Atualiza o aplicativo que está em primeiro plano.
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        ) {
-            pacoteEmPrimeiroPlano = pacote
-        }
-
-        // Bloqueia qualquer aplicativo que não seja o 99.
-        if (pacoteEmPrimeiroPlano != pacote99) return
-        if (pacote != pacote99) return
-
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) return
-
+        if (event.packageName?.toString() != pacote99) return
+        if (!janela99Ativa()) return
         if (Build.VERSION.SDK_INT < 30) return
 
         val agora = System.currentTimeMillis()
@@ -53,7 +52,7 @@ class MonitoramentoService : AccessibilityService() {
 
     private fun capturarTela() {
         if (Build.VERSION.SDK_INT < 30) return
-        if (pacoteEmPrimeiroPlano != pacote99) return
+        if (!janela99Ativa()) return
 
         capturaEmAndamento = true
 
@@ -66,8 +65,7 @@ class MonitoramentoService : AccessibilityService() {
                     val buffer = resultado.hardwareBuffer
 
                     try {
-                        // Confere novamente antes de salvar.
-                        if (pacoteEmPrimeiroPlano != pacote99) return
+                        if (!janela99Ativa()) return
 
                         val imagem = Bitmap.wrapHardwareBuffer(
                             buffer,
@@ -83,7 +81,7 @@ class MonitoramentoService : AccessibilityService() {
                             imagem.recycle()
 
                             if (bitmap != null) {
-                                if (pacoteEmPrimeiroPlano == pacote99) {
+                                if (janela99Ativa()) {
                                     salvarImagem(bitmap)
                                 } else {
                                     bitmap.recycle()
@@ -91,11 +89,7 @@ class MonitoramentoService : AccessibilityService() {
                             }
                         }
                     } catch (e: Exception) {
-                        android.util.Log.e(
-                            "99Registro",
-                            "Erro na captura",
-                            e
-                        )
+                        Log.e("99Registro", "Erro na captura", e)
                     } finally {
                         buffer.close()
                         capturaEmAndamento = false
@@ -104,10 +98,7 @@ class MonitoramentoService : AccessibilityService() {
 
                 override fun onFailure(codigoErro: Int) {
                     capturaEmAndamento = false
-                    android.util.Log.e(
-                        "99Registro",
-                        "Falha na captura: $codigoErro"
-                    )
+                    Log.e("99Registro", "Falha na captura: $codigoErro")
                 }
             }
         )
@@ -145,11 +136,7 @@ class MonitoramentoService : AccessibilityService() {
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.e(
-                "99Registro",
-                "Erro ao salvar imagem",
-                e
-            )
+            Log.e("99Registro", "Erro ao salvar imagem", e)
         } finally {
             bitmap.recycle()
         }
