@@ -43,25 +43,29 @@ private fun is99EmPrimeiroPlano(): Boolean {
 }
     
     private fun capturarTela() {
-        if (Build.VERSION.SDK_INT < 30) return
+    if (Build.VERSION.SDK_INT < 30) return
 
-        capturaEmAndamento = true
+    if (!is99EmPrimeiroPlano()) return
 
-        takeScreenshot(
-            Display.DEFAULT_DISPLAY,
-            mainExecutor,
-            object : TakeScreenshotCallback {
+    capturaEmAndamento = true
 
-                override fun onSuccess(resultado: ScreenshotResult) {
+    takeScreenshot(
+        Display.DEFAULT_DISPLAY,
+        mainExecutor,
+        object : TakeScreenshotCallback {
+
+            override fun onSuccess(resultado: ScreenshotResult) {
+                try {
+                    // Confere novamente antes de salvar.
+                    if (!is99EmPrimeiroPlano()) return
+
+                    val buffer = resultado.hardwareBuffer
+
                     try {
-                        val buffer = resultado.hardwareBuffer
-
                         val imagem = Bitmap.wrapHardwareBuffer(
                             buffer,
                             resultado.colorSpace
                         )
-
-                        buffer.close()
 
                         if (imagem != null) {
                             val bitmap = imagem.copy(
@@ -75,22 +79,26 @@ private fun is99EmPrimeiroPlano(): Boolean {
                                 salvarImagem(bitmap)
                             }
                         }
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                            this@MonitoramentoService,
-                            "Erro ao preparar o print",
-                            Toast.LENGTH_SHORT
-                        ).show()
                     } finally {
-                        capturaEmAndamento = false
+                        buffer.close()
                     }
-                }
 
-                override fun onFailure(codigoErro: Int) {
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@MonitoramentoService,
+                        "Erro na captura",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } finally {
                     capturaEmAndamento = false
                 }
             }
-        )
+
+            override fun onFailure(codigoErro: Int) {
+                capturaEmAndamento = false
+            }
+        }
+    )
     }
 
     private fun salvarImagem(bitmap: Bitmap) {
