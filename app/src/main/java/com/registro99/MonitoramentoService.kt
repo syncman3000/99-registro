@@ -3,7 +3,7 @@ package com.registro99
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityWindowInfo
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.Display
 import android.graphics.Bitmap
 import android.os.Build
@@ -22,16 +22,60 @@ class MonitoramentoService : AccessibilityService() {
     private var ultimaCaptura = 0L
     private var capturaEmAndamento = false
 
-    private fun janela99Ativa(): Boolean {
-        return try {
-            windows.any { janela ->
-                janela.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                janela.isActive &&
-                janela.root?.packageName?.toString() == pacote99
-            }
+    private fun obterTextos(node: AccessibilityNodeInfo?): String {
+        if (node == null) return ""
+
+        val resultado = StringBuilder()
+
+        node.text?.let {
+            resultado.append(it).append(" ")
+        }
+
+        node.contentDescription?.let {
+            resultado.append(it).append(" ")
+        }
+
+        for (i in 0 until node.childCount) {
+            resultado.append(obterTextos(node.getChild(i)))
+            resultado.append(" ")
+        }
+
+        return resultado.toString()
+    }
+
+    private fun ofertaIdentificada(): Boolean {
+        val raiz = rootInActiveWindow ?: return false
+
+        try {
+            if (raiz.packageName?.toString() != pacote99) return false
+
+            val textos = obterTextos(raiz)
+                .lowercase(Locale.ROOT)
+                .replace(",", ".")
+
+            // Valores em reais apresentados na oferta.
+            val temValor = Regex("""r\$\s*\d+(\.\d{1,2})?""")
+                .containsMatchIn(textos)
+
+            // Oferta individual.
+            val temValorPorKm =
+                textos.contains("/km") ||
+                textos.contains("por km")
+
+            val ofertaIndividual =
+                temValor && temValorPorKm
+
+            // Lista de solicitações.
+            val temEscolher = textos.contains("escolher")
+            val ofertaLista = temValor && temEscolher
+
+            return ofertaIndividual || ofertaLista
+
         } catch (e: Exception) {
-            Log.e("99Registro", "Erro verificando janela ativa", e)
-            false
+            Log.e("99Registro", "Erro identificando oferta", e)
+            return false
+        } finally {
+            raiz.recycle()
         }
     }
 
@@ -39,8 +83,14 @@ class MonitoramentoService : AccessibilityService() {
         if (event == null) return
 
         if (event.packageName?.toString() != pacote99) return
-        if (!janela99Ativa()) return
+
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) return
+
         if (Build.VERSION.SDK_INT < 30) return
+
+        if (!ofertaIdentificada()) return
 
         val agora = System.currentTimeMillis()
 
@@ -52,7 +102,12 @@ class MonitoramentoService : AccessibilityService() {
 
     private fun capturarTela() {
         if (Build.VERSION.SDK_INT < 30) return
-        if (!janela99Ativa()) return
+
+        val raiz = rootInActiveWindow ?: return
+        val estaNo99 = raiz.packageName?.toString() == pacote99
+        raiz.recycle()
+
+        if (!estaNo99 || !ofertaIdentificada()) return
 
         capturaEmAndamento = true
 
@@ -65,7 +120,7 @@ class MonitoramentoService : AccessibilityService() {
                     val buffer = resultado.hardwareBuffer
 
                     try {
-                        if (!janela99Ativa()) return
+                        if (!ofertaIdentificada()) return
 
                         val imagem = Bitmap.wrapHardwareBuffer(
                             buffer,
@@ -81,7 +136,7 @@ class MonitoramentoService : AccessibilityService() {
                             imagem.recycle()
 
                             if (bitmap != null) {
-                                if (janela99Ativa()) {
+                                if (ofertaIdentificada()) {
                                     salvarImagem(bitmap)
                                 } else {
                                     bitmap.recycle()
