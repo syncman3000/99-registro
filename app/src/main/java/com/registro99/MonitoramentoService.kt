@@ -13,13 +13,13 @@ import android.widget.Toast
 class MonitoramentoService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var ultimaMensagem = ""
-    private var ultimaExibicao = 0L
+    private var ultimoPacote = ""
 
     private val verificarAplicativo = object : Runnable {
         override fun run() {
             try {
-                val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+                val appOps =
+                    getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
 
                 val modo = appOps.checkOpNoThrow(
                     AppOpsManager.OPSTR_GET_USAGE_STATS,
@@ -28,35 +28,38 @@ class MonitoramentoService : AccessibilityService() {
                 )
 
                 if (modo != AppOpsManager.MODE_ALLOWED) {
-                    mostrar("Acesso aos dados de uso NÃO autorizado")
-                    handler.postDelayed(this, 3000)
-                    return
-                }
-
-                val gerenciador =
-                    getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-
-                val agora = System.currentTimeMillis()
-                val eventos = gerenciador.queryEvents(agora - 10000, agora)
-
-                val evento = UsageEvents.Event()
-                var pacoteAtual = ""
-                var quantidade = 0
-
-                while (eventos.hasNextEvent()) {
-                    eventos.getNextEvent(evento)
-
-                    if (evento.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                        evento.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                        pacoteAtual = evento.packageName ?: ""
-                        quantidade++
-                    }
-                }
-
-                if (pacoteAtual.isNotEmpty()) {
-                    mostrar("Em primeiro plano: $pacoteAtual")
+                    mostrar("Acesso aos dados de uso não autorizado")
                 } else {
-                    mostrar("Acesso autorizado. Eventos encontrados: $quantidade")
+                    val gerenciador =
+                        getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+
+                    val agora = System.currentTimeMillis()
+                    val eventos = gerenciador.queryEvents(
+                        agora - 24 * 60 * 60 * 1000L,
+                        agora
+                    )
+
+                    val evento = UsageEvents.Event()
+                    var pacoteAtual = ""
+                    var horarioMaisRecente = 0L
+
+                    while (eventos.hasNextEvent()) {
+                        eventos.getNextEvent(evento)
+
+                        if (evento.eventType ==
+                            UsageEvents.Event.ACTIVITY_RESUMED &&
+                            evento.timeStamp > horarioMaisRecente
+                        ) {
+                            horarioMaisRecente = evento.timeStamp
+                            pacoteAtual = evento.packageName ?: ""
+                        }
+                    }
+
+                    if (pacoteAtual.isNotEmpty()) {
+                        mostrar("Em primeiro plano: $pacoteAtual")
+                    } else {
+                        mostrar("Nenhum evento de abertura encontrado")
+                    }
                 }
 
             } catch (e: Exception) {
@@ -68,21 +71,14 @@ class MonitoramentoService : AccessibilityService() {
     }
 
     private fun mostrar(mensagem: String) {
-        val agora = System.currentTimeMillis()
-
-        if (mensagem != ultimaMensagem || agora - ultimaExibicao >= 5000) {
-            ultimaMensagem = mensagem
-            ultimaExibicao = agora
-
+        if (mensagem != ultimoPacote) {
+            ultimoPacote = mensagem
             Toast.makeText(this, mensagem, Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-
-        Toast.makeText(this, "Serviço conectado!", Toast.LENGTH_LONG).show()
-
         handler.post(verificarAplicativo)
     }
 
