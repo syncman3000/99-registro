@@ -21,22 +21,22 @@ class MonitoramentoService : AccessibilityService() {
     private var capturaEmAndamento = false
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
+    if (event == null) return
 
-        val pacoteDetectado = event.packageName?.toString() ?: return
+    if (event.packageName?.toString() != pacote99) return
 
-        // Bloqueia qualquer aplicativo que não seja o 99 Motorista.
-        if (pacoteDetectado != pacote99) return
+    if (!is99EmPrimeiroPlano()) return
 
-        if (Build.VERSION.SDK_INT < 30) return
+    if (Build.VERSION.SDK_INT < 30) return
 
-        val agora = System.currentTimeMillis()
+    val agora = System.currentTimeMillis()
 
-        if (capturaEmAndamento || agora - ultimaCaptura < 8000) return
+    if (capturaEmAndamento || agora - ultimaCaptura < 8000) return
 
-        ultimaCaptura = agora
-        capturarTela()
+    ultimaCaptura = agora
+    capturarTela()
     }
+        
 
 private fun is99EmPrimeiroPlano(): Boolean {
     return rootInActiveWindow?.packageName?.toString() == pacote99
