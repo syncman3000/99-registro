@@ -1,4 +1,3 @@
-
 package com.registro99
 
 import android.accessibilityservice.AccessibilityService
@@ -12,6 +11,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,22 +21,24 @@ class MonitoramentoService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var ultimaConsulta = 0L
+    private var ultimoAppExterno = ""
     private var aplicativoEmPrimeiroPlano = ""
+    private var ultimaMensagem = ""
     private var ultimaCaptura = 0L
 
     private val pacote99 = "com.app99.driver"
 
-    private val verificarAplicativo = object : Runnable {
+    private val verificar = object : Runnable {
         override fun run() {
             try {
-                val gerenciador =
-                    getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
-
                 val agora = System.currentTimeMillis()
 
                 if (ultimaConsulta == 0L) {
-                    ultimaConsulta = agora - 60000
+                    ultimaConsulta = agora - 10000
                 }
+
+                val gerenciador =
+                    getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
 
                 val eventos = gerenciador.queryEvents(
                     ultimaConsulta,
@@ -48,19 +50,37 @@ class MonitoramentoService : AccessibilityService() {
                 while (eventos.hasNextEvent()) {
                     eventos.getNextEvent(evento)
 
-                    when (evento.eventType) {
-                        UsageEvents.Event.ACTIVITY_RESUMED,
-                        UsageEvents.Event.MOVE_TO_FOREGROUND -> {
-                            aplicativoEmPrimeiroPlano =
-                                evento.packageName ?: ""
+                    val pacote = evento.packageName ?: ""
+
+                    if (
+                        evento.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                        evento.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                    ) {
+                        aplicativoEmPrimeiroPlano = pacote
+
+                        val ehLauncher =
+                            pacote.contains("launcher", ignoreCase = true)
+
+                        if (
+                            pacote != packageName &&
+                            pacote.isNotEmpty() &&
+                            !ehLauncher
+                        ) {
+                            ultimoAppExterno = pacote
                         }
 
-                        UsageEvents.Event.ACTIVITY_PAUSED,
-                        UsageEvents.Event.ACTIVITY_STOPPED,
-                        UsageEvents.Event.MOVE_TO_BACKGROUND -> {
-                            if (evento.packageName ==
-                                aplicativoEmPrimeiroPlano) {
-                                aplicativoEmPrimeiroPlano = ""
+                        if (pacote == packageName) {
+                            val mensagem =
+                                "Último aplicativo externo: $ultimoAppExterno"
+
+                            if (mensagem != ultimaMensagem) {
+                                ultimaMensagem = mensagem
+
+                                Toast.makeText(
+                                    this@MonitoramentoService,
+                                    mensagem,
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     }
@@ -71,28 +91,25 @@ class MonitoramentoService : AccessibilityService() {
             } catch (_: Exception) {
             }
 
-            handler.postDelayed(this, 500)
+            handler.postDelayed(this, 1000)
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
 
-        ultimaConsulta = System.currentTimeMillis() - 60000
-        handler.post(verificarAplicativo)
+        ultimaConsulta = System.currentTimeMillis() - 10000
+        handler.post(verificar)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
 
         if (event.packageName?.toString() != pacote99) return
-
         if (aplicativoEmPrimeiroPlano != pacote99) return
 
         val agora = System.currentTimeMillis()
-
         if (agora - ultimaCaptura < 8000) return
 
         val raiz = rootInActiveWindow ?: return
@@ -103,7 +120,6 @@ class MonitoramentoService : AccessibilityService() {
         }
 
         val textos = StringBuilder()
-
         coletarTextos(raiz, textos)
         raiz.recycle()
 
@@ -146,7 +162,6 @@ class MonitoramentoService : AccessibilityService() {
 
     private fun capturarTela() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-
         if (aplicativoEmPrimeiroPlano != pacote99) return
 
         takeScreenshot(
@@ -154,9 +169,7 @@ class MonitoramentoService : AccessibilityService() {
             mainExecutor,
             object : TakeScreenshotCallback {
 
-                override fun onSuccess(
-                    resultado: ScreenshotResult
-                ) {
+                override fun onSuccess(resultado: ScreenshotResult) {
                     try {
                         if (aplicativoEmPrimeiroPlano != pacote99) {
                             resultado.hardwareBuffer.close()
@@ -166,18 +179,24 @@ class MonitoramentoService : AccessibilityService() {
                         val bitmapHardware = Bitmap.wrapHardwareBuffer(
                             resultado.hardwareBuffer,
                             resultado.colorSpace
-                        )
+                        ) ?: run {
+                            resultado.hardwareBuffer.close()
+                            return
+                        }
 
                         resultado.hardwareBuffer.close()
 
-                        val bitmap = bitmapHardware?.copy(
+                        val bitmap = bitmapHardware.copy(
                             Bitmap.Config.ARGB_8888,
                             false
-                        ) ?: return
+                        )
 
-                        salvarImagem(bitmap)
-                        bitmap.recycle()
                         bitmapHardware.recycle()
+
+                        if (bitmap != null) {
+                            salvarImagem(bitmap)
+                            bitmap.recycle()
+                        }
 
                     } catch (_: Exception) {
                     }
@@ -241,7 +260,7 @@ class MonitoramentoService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(verificarAplicativo)
+        handler.removeCallbacks(verificar)
         super.onDestroy()
     }
 }
