@@ -20,32 +20,45 @@ class MonitoramentoService : AccessibilityService() {
                     getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
 
                 val agora = System.currentTimeMillis()
-                val eventos = gerenciador.queryEvents(agora - 120000, agora)
+                val eventos = gerenciador.queryEvents(
+                    agora - 120000,
+                    agora
+                )
+
                 val evento = UsageEvents.Event()
-                val pacotes = mutableListOf<String>()
+                val lista = mutableListOf<Pair<Long, String>>()
 
                 while (eventos.hasNextEvent()) {
                     eventos.getNextEvent(evento)
 
-                    if (evento.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                        evento.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    val tipo = when (evento.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> "ABRIU"
+                        UsageEvents.Event.ACTIVITY_PAUSED -> "PAUSOU"
+                        UsageEvents.Event.ACTIVITY_STOPPED -> "FECHOU"
+                        else -> ""
+                    }
 
-                        val nome = evento.packageName ?: ""
-
-                        if (nome.isNotEmpty() && nome !in pacotes) {
-                            pacotes.add(nome)
-                        }
+                    if (tipo.isNotEmpty()) {
+                        lista.add(
+                            Pair(
+                                evento.timeStamp,
+                                "$tipo: ${evento.packageName}"
+                            )
+                        )
                     }
                 }
 
-                val resultado = if (pacotes.isEmpty()) {
+                val resultado = if (lista.isEmpty()) {
                     "Nenhum evento encontrado"
                 } else {
-                    "Pacotes: " + pacotes.joinToString(", ")
+                    lista.sortedBy { it.first }
+                        .takeLast(6)
+                        .joinToString("\n") { it.second }
                 }
 
                 if (resultado != ultimaLista) {
                     ultimaLista = resultado
+
                     Toast.makeText(
                         this@MonitoramentoService,
                         resultado,
