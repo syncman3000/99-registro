@@ -11,10 +11,8 @@ import android.widget.Toast
 class MonitoramentoService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-
     private var ultimaConsulta = 0L
-    private var pacoteAtual = ""
-    private var pacoteAnterior = ""
+    private var ultimoAppExterno = ""
     private var ultimaMensagem = ""
 
     private val verificar = object : Runnable {
@@ -23,44 +21,44 @@ class MonitoramentoService : AccessibilityService() {
                 val agora = System.currentTimeMillis()
 
                 if (ultimaConsulta == 0L) {
-                    ultimaConsulta = agora
+                    ultimaConsulta = agora - 10000
                 }
 
                 val gerenciador =
                     getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
 
-                val eventos = gerenciador.queryEvents(
-                    ultimaConsulta,
-                    agora
-                )
-
+                val eventos = gerenciador.queryEvents(ultimaConsulta, agora)
                 val evento = UsageEvents.Event()
 
                 while (eventos.hasNextEvent()) {
                     eventos.getNextEvent(evento)
 
-                    if (evento.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                        val novoPacote = evento.packageName ?: ""
+                    val pacote = evento.packageName ?: ""
 
-                        if (novoPacote.isNotEmpty() &&
-                            novoPacote != pacoteAtual) {
+                    if (evento.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                        evento.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
 
-                            pacoteAnterior = pacoteAtual
-                            pacoteAtual = novoPacote
+                        val ehLauncher =
+                            pacote.contains("launcher", ignoreCase = true)
 
-                            if (novoPacote == packageName) {
-                                val mensagem =
-                                    "Aplicativo anterior: $pacoteAnterior"
+                        if (pacote == "com.app99.driver") {
+                            ultimoAppExterno = pacote
+                        } else if (pacote != packageName &&
+                            pacote.isNotEmpty() && !ehLauncher) {
+                            ultimoAppExterno = pacote
+                        }
 
-                                if (mensagem != ultimaMensagem) {
-                                    ultimaMensagem = mensagem
+                        if (pacote == packageName) {
+                            val mensagem =
+                                "Último aplicativo externo: $ultimoAppExterno"
 
-                                    Toast.makeText(
-                                        this@MonitoramentoService,
-                                        mensagem,
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
+                            if (mensagem != ultimaMensagem) {
+                                ultimaMensagem = mensagem
+                                Toast.makeText(
+                                    this@MonitoramentoService,
+                                    mensagem,
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     }
@@ -69,7 +67,7 @@ class MonitoramentoService : AccessibilityService() {
                 ultimaConsulta = agora
 
             } catch (e: Exception) {
-                // Evita mensagens repetidas durante o diagnóstico.
+                // Evita avisos repetidos.
             }
 
             handler.postDelayed(this, 1000)
@@ -78,7 +76,7 @@ class MonitoramentoService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        ultimaConsulta = System.currentTimeMillis()
+        ultimaConsulta = System.currentTimeMillis() - 10000
         handler.post(verificar)
     }
 
@@ -87,8 +85,7 @@ class MonitoramentoService : AccessibilityService() {
     ) {
     }
 
-    override fun onInterrupt() {
-    }
+    override fun onInterrupt() {}
 
     override fun onDestroy() {
         handler.removeCallbacks(verificar)
