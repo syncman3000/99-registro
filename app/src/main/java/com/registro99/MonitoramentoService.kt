@@ -1,4 +1,3 @@
-
 package com.registro99
 
 import android.accessibilityservice.AccessibilityService
@@ -11,7 +10,7 @@ import android.widget.Toast
 class MonitoramentoService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var ultimaLista = ""
+    private var ultimoPacote = ""
 
     private val verificar = object : Runnable {
         override fun run() {
@@ -21,61 +20,62 @@ class MonitoramentoService : AccessibilityService() {
 
                 val agora = System.currentTimeMillis()
                 val eventos = gerenciador.queryEvents(
-                    agora - 120000,
+                    agora - 24 * 60 * 60 * 1000L,
                     agora
                 )
 
                 val evento = UsageEvents.Event()
-                val lista = mutableListOf<Pair<Long, String>>()
+                val atividadesAtivas = linkedMapOf<String, String>()
 
                 while (eventos.hasNextEvent()) {
                     eventos.getNextEvent(evento)
 
-                    val tipo = when (evento.eventType) {
-                        UsageEvents.Event.ACTIVITY_RESUMED -> "ABRIU"
-                        UsageEvents.Event.ACTIVITY_PAUSED -> "PAUSOU"
-                        UsageEvents.Event.ACTIVITY_STOPPED -> "FECHOU"
-                        else -> ""
-                    }
+                    val pacote = evento.packageName ?: ""
+                    val classe = evento.className ?: pacote
+                    val chave = "$pacote|$classe"
 
-                    if (tipo.isNotEmpty()) {
-                        lista.add(
-                            Pair(
-                                evento.timeStamp,
-                                "$tipo: ${evento.packageName}"
-                            )
-                        )
+                    when (evento.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED,
+                        UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                            atividadesAtivas.remove(chave)
+                            atividadesAtivas[chave] = pacote
+                        }
+
+                        UsageEvents.Event.ACTIVITY_PAUSED,
+                        UsageEvents.Event.ACTIVITY_STOPPED,
+                        UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+                            atividadesAtivas.remove(chave)
+                        }
                     }
                 }
 
-                val resultado = if (lista.isEmpty()) {
-                    "Nenhum evento encontrado"
-                } else {
-                    lista.sortedBy { it.first }
-                        .takeLast(6)
-                        .joinToString("\n") { it.second }
-                }
+                val pacoteAtual = atividadesAtivas.values.lastOrNull()
+                    ?: "Nenhum aplicativo identificado"
 
-                if (resultado != ultimaLista) {
-                    ultimaLista = resultado
+                if (pacoteAtual != ultimoPacote) {
+                    ultimoPacote = pacoteAtual
 
                     Toast.makeText(
                         this@MonitoramentoService,
-                        resultado,
+                        "Aplicativo atual: $pacoteAtual",
                         Toast.LENGTH_LONG
                     ).show()
                 }
 
             } catch (e: Exception) {
-                Toast.makeText(
-                    this@MonitoramentoService,
-                    "Erro: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                mostrarErro(e.javaClass.simpleName)
             }
 
-            handler.postDelayed(this, 5000)
+            handler.postDelayed(this, 2000)
         }
+    }
+
+    private fun mostrarErro(erro: String) {
+        Toast.makeText(
+            this,
+            "Erro: $erro",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     override fun onServiceConnected() {
